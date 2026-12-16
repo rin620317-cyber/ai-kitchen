@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>AI Kitchen かんたんガイド</title>
+<style>
+:root{
+  --bg:#E9E8E2; --ink:#1B1A16; --muted:#87857B; --faint:#B7B5AB;
+  --surface:#FFFFFF; --surface-2:#F7F6F1; --line:#EDEBE3;
+  --green:#1B6E4E; --green-deep:#0F4A34; --green-soft:#E6F1EB;
+  --amber:#D98A26; --amber-soft:#FAEFDB; --amber-ink:#7A4B0C;
+  --rose:#CE6389; --rose-soft:#F8E8EF; --rose-ink:#8C3357;
+  --danger:#C64A38; --danger-soft:#F8E6E1;
+  --font:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic","Meiryo",sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--font);color:var(--ink);
+  background:radial-gradient(120% 80% at 50% -10%,#F3F2ED 0%,var(--bg) 60%);
+  min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:16px 14px;gap:14px}
+
+.head{text-align:center;max-width:420px}
+.head .logo{width:46px;height:46px;border-radius:14px;background:var(--green);color:#fff;
+  display:inline-flex;align-items:center;justify-content:center;margin-bottom:8px}
+.head .logo svg{width:26px;height:26px}
+.head h1{font-size:19px;font-weight:800;letter-spacing:.01em}
+.head p{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.6}
+
+/* phone */
+.phone{position:relative;width:min(320px,86vw);aspect-ratio:320/620;max-height:66dvh;
+  background:#0E0E0C;border-radius:38px;padding:9px;
+  box-shadow:0 30px 60px -24px rgba(20,20,15,.5),0 0 0 1px rgba(0,0,0,.04)}
+.wrap{position:relative;width:100%;height:100%;background:var(--surface);border-radius:30px;overflow:hidden}
+
+/* scenes */
+.scene{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;transform:translateY(8px) scale(.995);
+  transition:opacity .5s ease,transform .5s ease;pointer-events:none}
+.scene.on{opacity:1;transform:none}
+
+/* mock app chrome */
+.m-top{display:flex;align-items:center;gap:8px;padding:12px 14px 10px;background:rgba(255,255,255,.9);flex:0 0 auto}
+.m-top .lg{width:30px;height:30px;border-radius:9px;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.m-top .lg svg{width:17px;height:17px}
+.m-top b{font-size:14px;font-weight:700}
+.m-top small{display:block;font-size:10px;color:var(--muted)}
+.m-chip{margin-left:auto;font-size:10px;font-weight:700;background:var(--green-soft);color:var(--green-deep);padding:4px 9px;border-radius:999px;display:flex;align-items:center;gap:5px}
+.m-chip .d{width:6px;height:6px;border-radius:50%;background:var(--green)}
+
+.m-body{flex:1;overflow:hidden;padding:10px 14px}
+.m-date{font-size:11px;color:var(--muted)}
+.m-h{font-size:17px;font-weight:800;margin:3px 0 10px;line-height:1.35}
+
+.hero{height:120px;border-radius:18px;background:linear-gradient(135deg,#2F8C63,#155C3F);
+  color:#fff;padding:13px;display:flex;flex-direction:column;justify-content:flex-end;position:relative;overflow:hidden}
+.hero .glo{position:absolute;right:-24px;top:-24px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.2)}
+.hero .lab{font-size:10.5px;opacity:.9;font-weight:600;position:relative}
+.hero .nm{font-size:19px;font-weight:800;margin:2px 0 6px;position:relative}
+.hero .chips{display:flex;gap:5px;position:relative}
+.hero .chips span{font-size:10px;font-weight:600;background:rgba(255,255,255,.22);color:#fff;padding:4px 9px;border-radius:999px}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px}
+.card.soft{background:var(--surface-2);border:none}
+.row{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none}
+.row .nm{flex:1;font-size:14px}
+.row .q{font-size:12px;color:var(--muted);font-weight:600}
+.cut{border:1px solid var(--danger-soft);background:var(--danger-soft);color:var(--danger);
+  font-size:11px;font-weight:800;padding:6px 10px;border-radius:10px;display:inline-flex;align-items:center;gap:4px}
+.cut svg{width:13px;height:13px}
+.chip-e{font-size:10px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.chip-g{font-size:10px;padding:3px 8px;border-radius:999px;background:var(--green-soft);color:var(--green-deep);font-weight:700}
+
+.cbox{width:22px;height:22px;border-radius:7px;border:2px solid var(--line);flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+.cbox.done{background:var(--green);border-color:var(--green)}
+.cbox svg{width:13px;height:13px;color:#fff}
+.done-txt{text-decoration:line-through;color:var(--faint)}
+
+.steps .st{display:flex;gap:10px;margin-bottom:11px}
+.steps .n{width:24px;height:24px;border-radius:50%;background:var(--green-soft);color:var(--green-deep);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.steps .tx{font-size:12.5px;line-height:1.5;padding-top:2px}
+
+.m-btn{width:100%;border:none;font-family:inherit;font-size:13.5px;font-weight:800;padding:13px;border-radius:14px;
+  background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;gap:7px;margin-top:10px}
+.m-btn svg{width:17px;height:17px}
+
+.m-tabbar{margin:auto 10px 10px;height:56px;background:rgba(255,255,255,.95);border:1px solid var(--line);
+  border-radius:20px;display:flex;flex:0 0 auto}
+.m-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--faint);font-size:9.5px;font-weight:700}
+.m-tab svg{width:21px;height:21px}
+.m-tab.on{color:var(--green-deep)}
+.m-tab.on .ic{background:var(--green-soft);border-radius:12px}
+.m-tab .ic{width:40px;height:30px;display:flex;align-items:center;justify-content:center}
+
+/* welcome / end scenes */
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 22px;gap:12px}
+.center .big{width:74px;height:74px;border-radius:22px;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center}
+.center .big svg{width:40px;height:40px}
+.center h2{font-size:21px;font-weight:800;line-height:1.4}
+.center p{font-size:14px;color:var(--muted);line-height:1.7}
+.center .num3{display:flex;gap:10px;margin-top:6px}
+.center .num3 b{width:34px;height:34px;border-radius:50%;background:var(--green-soft);color:var(--green-deep);font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center}
+
+/* finger tap */
+.tap{position:absolute;z-index:5;width:40px;height:40px;pointer-events:none;transform:translate(-50%,-50%)}
+.tap::before{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid var(--green);opacity:.0;animation:ring 2.4s ease-out infinite}
+.tap::after{content:"";position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
+  background:rgba(27,110,78,.9);box-shadow:0 2px 8px rgba(0,0,0,.3);animation:press 2.4s ease-in-out infinite}
+@keyframes ring{0%{transform:scale(.4);opacity:.0}15%{opacity:.8}60%{transform:scale(1.8);opacity:0}100%{opacity:0}}
+@keyframes press{0%,100%{transform:scale(1)}12%{transform:scale(.7)}30%{transform:scale(1)}}
+
+/* caption banner */
+.cap{position:absolute;left:10px;right:10px;bottom:10px;z-index:6;background:rgba(14,14,12,.92);color:#fff;
+  border-radius:18px;padding:14px 16px;backdrop-filter:blur(4px)}
+.cap .step{font-size:11px;font-weight:800;color:#8FE0B4;letter-spacing:.06em}
+.cap .t{font-size:16px;font-weight:800;margin-top:3px;line-height:1.45}
+.cap .s{font-size:12.5px;color:#D8D6CE;margin-top:5px;line-height:1.6}
+
+/* progress on top of phone screen */
+.bars{position:absolute;top:7px;left:12px;right:12px;z-index:7;display:flex;gap:4px}
+.bars i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.4);overflow:hidden}
+.bars i b{display:block;height:100%;width:0;background:#fff;border-radius:3px}
+.bars i.done b{width:100%}
+.bars i.cur b{animation:fill var(--dur) linear forwards}
+@keyframes fill{to{width:100%}}
+.bars.paused i.cur b{animation-play-state:paused}
+
+/* controls */
+.ctrl{display:flex;align-items:center;gap:18px}
+.ctrl button{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 16px -10px rgba(0,0,0,.4)}
+.ctrl button.play{width:60px;height:60px;background:var(--green);color:#fff;border:none}
+.ctrl button svg{width:22px;height:22px}
+.ctrl button.play svg{width:26px;height:26px}
+.hint{font-size:12px;color:var(--muted);text-align:center}
+
+@media(max-width:380px){ .phone{width:90vw} .head h1{font-size:17px} }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v5a2 2 0 0 0 2 2M8 3v5M10 3v5a2 2 0 0 1-2 2M8 10v11"/><path d="M16 3c-1.7 0-2.8 2-2.8 4.4 0 1.9 1.2 3 2.8 3s2.8-1.1 2.8-3C18.8 5 17.7 3 16 3ZM16 10.4V21"/></svg></div>
+  <h1>AI Kitchen の かんたんガイド</h1>
+  <p>むずかしくありません。<br>画面を見ているだけで進みます（タップでも次へ）。</p>
+</div>
+
+<div class="phone" id="phone">
+  <div class="wrap">
+    <div class="bars" id="bars"></div>
+
+    <!-- 0 welcome -->
+    <div class="scene center-scene">
+      <div class="center">
+        <div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-9-8.5C1.5 8 3.5 5 6.5 5 8.5 5 10 6.2 12 8c2-1.8 3.5-3 5.5-3 3 0 5 3 3.5 6.5C19 15.6 12 20 12 20z"/></svg></div>
+        <h2>ようこそ</h2>
+        <p>おぼえることは <b>3つだけ</b>。<br>ごはん・買い物・レシピ、それだけです。</p>
+        <div class="num3"><b>1</b><b>2</b><b>3</b></div>
+      </div>
+    </div>
+
+    <!-- 1 home -->
+    <div class="scene app-scene">
+      <div class="m-top"><div class="lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v5a2 2 0 0 0 2 2M8 3v5M10 3v5a2 2 0 0 1-2 2M8 10v11"/><path d="M16 3c-1.7 0-2.8 2-2.8 4.4 0 1.9 1.2 3 2.8 3s2.8-1.1 2.8-3C18.8 5 17.7 3 16 3ZM16 10.4V21"/></svg></div><div><b>林家</b><small>家族5人</small></div><span class="m-chip"><span class="d"></span>共有中</span></div>
+      <div class="m-body">
+        <div class="m-date">今日の晩ごはん</div>
+        <div class="m-h">こんばんは、<br>なにを作ろう？</div>
+        <div class="hero"><div class="glo"></div><div class="lab">今日の夕食</div><div class="nm">鶏もも肉の照り焼き</div><div class="chips"><span>5人分</span><span>約30分</span><span>取り分けOK</span></div></div>
+        <div class="card soft" style="margin-top:12px;font-size:12.5px;color:var(--muted);line-height:1.6">アプリを開くと、<b style="color:var(--ink)">今日の夕食</b>がいちばん上に出ます。</div>
+      </div>
+      <div class="m-tabbar">
+        <div class="m-tab on"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/></svg></div>ホーム</div>
+        <div class="m-tab"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M7 10h10"/></svg></div>在庫</div>
+        <div class="m-tab"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h11a1 1 0 0 1 1 1v15H7a1 1 0 0 1-1-1z"/><path d="M6 17h12"/></svg></div>献立</div>
+        <div class="m-tab"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h2l1.6 9.5a1 1 0 0 0 1 .8h7.6a1 1 0 0 0 1-.78L20 8H7"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg></div>買い物</div>
+      </div>
+    </div>
+
+    <!-- 2 recipe -->
+    <div class="scene app-scene">
+      <div class="m-top"><div class="lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></div><div><b>レシピ</b><small>作り方</small></div></div>
+      <div class="m-body">
+        <div class="hero" style="height:86px"><div class="glo"></div><div class="nm" style="margin:0">鶏もも肉の照り焼き</div></div>
+        <div class="m-h" style="font-size:13px;margin:12px 0 8px;color:var(--muted);font-weight:700">作り方</div>
+        <div class="steps">
+          <div class="st"><div class="n">1</div><div class="tx">鶏肉を一口大に切り、皮から焼く。</div></div>
+          <div class="st"><div class="n">2</div><div class="tx">子ども分を取り分けてから、タレを加える。</div></div>
+          <div class="st"><div class="n">3</div><div class="tx">煮からめて完成。お味噌汁を添えて。</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3 stock: 切れた -->
+    <div class="scene app-scene">
+      <div class="m-top"><div class="lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M7 10h10"/></svg></div><div><b>在庫・冷蔵庫</b><small>なくなった物</small></div></div>
+      <div class="m-body">
+        <div class="card" style="padding:2px 14px">
+          <div class="row"><div class="nm">牛乳 <span class="q">残りわずか</span></div><span class="cut" style="border-color:var(--line);background:#fff;color:var(--muted)">少</span><span class="cut" id="cut1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h2l1.6 9.5a1 1 0 0 0 1 .8h7.6a1 1 0 0 0 1-.78L20 8H7"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg>切れた</span></div>
+          <div class="row"><div class="nm">たまご <span class="q">6個</span></div><span class="cut" style="border-color:var(--line);background:#fff;color:var(--muted)">少</span><span class="cut">切れた</span></div>
+        </div>
+        <div class="card soft" style="margin-top:12px;font-size:12.5px;line-height:1.6;color:var(--muted)">なくなった物は <b style="color:var(--danger)">「切れた」</b> を押すだけ。<br>そのまま買い物リストに入ります。</div>
+      </div>
+      <span class="tap" style="right:22px;top:118px;left:auto"></span>
+    </div>
+
+    <!-- 4 shopping -->
+    <div class="scene app-scene">
+      <div class="m-top"><div class="lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h2l1.6 9.5a1 1 0 0 0 1 .8h7.6a1 1 0 0 0 1-.78L20 8H7"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg></div><div><b>買い物リスト</b><small>お店で見る</small></div><span class="m-chip"><span class="d"></span>共有中</span></div>
+      <div class="m-body">
+        <div class="card" style="padding:2px 14px">
+          <div class="row"><span class="cbox done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg></span><div class="nm done-txt">牛乳</div></div>
+          <div class="row"><span class="cbox"></span><div class="nm">たまご</div></div>
+          <div class="row"><span class="cbox"></span><div class="nm">サラダ油</div></div>
+        </div>
+        <div class="card soft" style="margin-top:12px;font-size:12.5px;line-height:1.6;color:var(--muted)">お店ではここを見て、買ったら<b style="color:var(--green)">○をタップ</b>。<br>ご主人のスマホにも<b style="color:var(--ink)">すぐ届きます</b>。</div>
+      </div>
+      <span class="tap" style="left:36px;top:150px"></span>
+    </div>
+
+    <!-- 5 end -->
+    <div class="scene center-scene">
+      <div class="center">
+        <div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4L19 6"/></svg></div>
+        <h2>これだけでOK</h2>
+        <p>① ごはんを見る　② なくなった物は「切れた」<br>③ お店で買い物リストにチェック</p>
+        <p style="font-size:12.5px;color:var(--faint)">わからなくなったら、いつでも聞いてね。</p>
+      </div>
+    </div>
+
+    <div class="cap" id="cap"></div>
+  </div>
+</div>
+
+<div class="ctrl">
+  <button id="prev" aria-label="前へ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+  <button class="play" id="play" aria-label="再生・一時停止"></button>
+  <button id="next" aria-label="次へ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+</div>
+<div class="hint">自動で進みます。画面をタップでも次へ。</div>
+
+<script>
+const scenes = Array.from(document.querySelectorAll('.scene'));
+const bars = document.getElementById('bars');
+const cap = document.getElementById('cap');
+const phone = document.getElementById('phone');
+const DUR = 5000; // 1シーンの長さ(ms)
+const CAPS = [
+  { step:'はじめに', t:'おぼえるのは3つだけ', s:'むずかしくありません。見ていくだけでOKです。' },
+  { step:'① ごはんを見る', t:'今日の夕食が出ます', s:'アプリを開くと、いちばん上に今日の夕食。' },
+  { step:'① つづき', t:'料理をタップで作り方', s:'大きな料理カードを押すと、手順が出ます。' },
+  { step:'② なくなったら', t:'「切れた」を押すだけ', s:'冷蔵庫で切れた物の右の赤いボタン。買い物に入ります。' },
+  { step:'③ お店で', t:'買い物リストにチェック', s:'買ったら○をタップ。ご主人のスマホにもすぐ反映。' },
+  { step:'おしまい', t:'これだけでOKです', s:'ごはん・切れた・買い物。この3つだけ。' },
+];
+
+// build progress bars
+scenes.forEach(()=>{ const i=document.createElement('i'); i.innerHTML='<b></b>'; bars.appendChild(i); });
+const barEls = Array.from(bars.children);
+
+let idx = 0, playing = true, timer = null;
+
+function playIcon(){
+  document.getElementById('play').innerHTML = playing
+    ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.4" height="14" rx="1"/><rect x="13.6" y="5" width="3.4" height="14" rx="1"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l12 7-12 7z"/></svg>';
+}
+
+function show(n){
+  idx = (n + scenes.length) % scenes.length;
+  scenes.forEach((s,i)=> s.classList.toggle('on', i===idx));
+  const c = CAPS[idx] || {};
+  cap.innerHTML = '<div class="step">'+(c.step||'')+'</div><div class="t">'+(c.t||'')+'</div><div class="s">'+(c.s||'')+'</div>';
+  // progress bars
+  barEls.forEach((el,i)=>{ el.classList.remove('cur','done'); if(i<idx) el.classList.add('done'); });
+  const cur = barEls[idx];
+  cur.style.setProperty('--dur', DUR+'ms');
+  // restart animation
+  cur.classList.remove('cur'); void cur.offsetWidth; cur.classList.add('cur');
+  bars.classList.toggle('paused', !playing);
+  schedule();
+}
+function schedule(){
+  clearTimeout(timer);
+  if(playing){ timer = setTimeout(()=> show(idx+1), DUR); }
+}
+function setPlaying(p){
+  playing = p; playIcon();
+  bars.classList.toggle('paused', !playing);
+  if(playing) schedule(); else clearTimeout(timer);
+}
+
+document.getElementById('next').onclick = (e)=>{ e.stopPropagation(); show(idx+1); };
+document.getElementById('prev').onclick = (e)=>{ e.stopPropagation(); show(idx-1); };
+document.getElementById('play').onclick = (e)=>{ e.stopPropagation(); setPlaying(!playing); };
+phone.onclick = ()=> show(idx+1);
+
+playIcon();
+show(0);
+</script>
+</body>
+</html>
