@@ -29,7 +29,9 @@ function seed() {
           { id: uid(), name: 'ほうれん草', qty: '1束', expiry: dateFromNow(2), section: 'fridge' },
           { id: uid(), name: 'キャベツ', qty: '1/2個', expiry: dateFromNow(5), section: 'fridge' },
           { id: uid(), name: '冷凍うどん', qty: '3玉', expiry: dateFromNow(42), section: 'freezer' },
-          { id: uid(), name: '鮭（冷凍）', qty: '4切れ', expiry: dateFromNow(30), section: 'freezer' }
+          { id: uid(), name: '鮭（冷凍）', qty: '4切れ', expiry: dateFromNow(30), section: 'freezer' },
+          { id: uid(), name: 'ミニトマト', qty: 'ひとパック', expiry: dateFromNow(4), section: 'garden', harvest: dateFromNow(0) },
+          { id: uid(), name: 'なす', qty: '3本', expiry: dateFromNow(5), section: 'garden', harvest: dateFromNow(-1) }
         ],
         pantry: [
           { id: uid(), name: '米', ok: true }, { id: uid(), name: '醤油', ok: true },
@@ -216,8 +218,10 @@ export function dislikes(h) {
 }
 
 // 在庫・買い物の編集
-export function addStock(name, qty, expiry, section) {
-  hh().fridge.push({ id: uid(), name: name.trim(), qty: (qty || '').trim(), expiry: expiry || null, section: section || 'fridge' });
+export function addStock(name, qty, expiry, section, harvest) {
+  const it = { id: uid(), name: name.trim(), qty: (qty || '').trim(), expiry: expiry || null, section: section || 'fridge', addedAt: Date.now() };
+  if (section === 'garden') it.harvest = harvest || null;
+  hh().fridge.push(it);
   save();
 }
 export function updateStock(id, patch) {
@@ -226,6 +230,32 @@ export function updateStock(id, patch) {
 }
 export function removeStock(id) {
   const h = hh(); h.fridge = h.fridge.filter(x => x.id !== id); save();
+}
+
+// 畑（自家菜園）で採れたもの。献立では最優先で使う。
+export function gardenItems(h) { h = h || hh(); return (h.fridge || []).filter(f => f.section === 'garden'); }
+
+// 最近（既定36時間以内に）入った食材。「買った物から献立」用。畑は別扱い。
+export function recentStock(h, hours) {
+  h = h || hh();
+  const since = Date.now() - (hours || 36) * 3600000;
+  return (h.fridge || []).filter(f => f.section !== 'garden' && f.addedAt && f.addedAt >= since && f.qty !== 'なし');
+}
+
+// 在庫カードのワンタップ操作。
+// 使い切った：畑のものは一覧から消す。それ以外は「なし」にして買い物リストへ自動追加。
+export function useUpStock(id) {
+  const h = hh(); const f = h.fridge.find(x => x.id === id); if (!f) return false;
+  const toShop = f.section !== 'garden';
+  if (toShop) { f.qty = 'なし'; f._updated = true; pushShoppingAuto(f.name, 'スーパー'); }
+  else { h.fridge = h.fridge.filter(x => x.id !== id); }
+  save();
+  return toShop;
+}
+// 少なくなった：在庫は残したまま、買い物リストへ自動追加。
+export function lowStock(id) {
+  const h = hh(); const f = h.fridge.find(x => x.id === id); if (!f) return;
+  pushShoppingAuto(f.name, 'スーパー'); save();
 }
 
 export function addPantry(name) { hh().pantry.push({ id: uid(), name: name.trim(), ok: true }); save(); }

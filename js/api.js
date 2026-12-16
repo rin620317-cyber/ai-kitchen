@@ -18,6 +18,10 @@ function ageYears(birth) {
 
 // 家族・在庫を、モデルに渡すコンパクトな文脈に整形。
 export function buildContext(h) {
+  const now = Date.now();
+  const isRecent = (f) => f.addedAt && (now - f.addedAt) < 36 * 3600000;
+  const garden = (h.fridge || []).filter(f => f.section === 'garden');
+  const recent = (h.fridge || []).filter(f => f.section !== 'garden' && isRecent(f) && f.qty !== 'なし');
   return {
     人数: servingCount(h),
     モード: h.mode === 'growing' ? '食べ盛り（分量を1.3倍で多めに）'
@@ -35,8 +39,12 @@ export function buildContext(h) {
       栄養バランス重視: !!h.policy.nutrition,
       幼児の取り分けを常に用意: !!h.policy.toddlerSplit
     },
+    畑の収穫_最優先で使う: garden.map(f => f.name + (f.qty ? '（' + f.qty + '）' : '')),
+    最近入った食材_優先で使う: recent.map(f => f.name),
     冷蔵庫の中身: h.fridge.map(f => ({
-      名前: f.name, 量: f.qty, 期限まで日数: f.expiry ? daysUntil(f.expiry) : null, 場所: f.section === 'freezer' ? '冷凍' : '冷蔵'
+      名前: f.name, 量: f.qty, 期限まで日数: f.expiry ? daysUntil(f.expiry) : null,
+      場所: f.section === 'freezer' ? '冷凍' : f.section === 'garden' ? '畑（自家菜園）' : '冷蔵',
+      新しく入った: isRecent(f) ? true : undefined
     })),
     常備品: h.pantry.filter(p => p.ok).map(p => p.name)
   };
@@ -102,6 +110,8 @@ const SYSTEM = [
   '・平日で時短優先でも、即席の汁物や和える程度の簡単な副菜で一汁三菜を目指す。',
   '・nutrition と kcal は献立全体（1人分の合計）の目安。',
   '・「必ず使う食材」やリクエスト（作りたい料理）が指定された場合は、それを最優先で満たす。',
+  '・「畑の収穫」にある食材（自家菜園で採れた野菜）は最優先で使い切る。採れたての地元野菜として献立の主役や副菜に必ず取り入れ、uses_stockにも入れる。子どもの食育の観点からも大切に扱い、reasonで畑のものを使っている旨にふれる。',
+  '・「最近入った食材」（買ってきたばかりの物）も、期限が近い食材と同じく優先して使う。',
   '・冷蔵庫の食材、特に期限が近いものを優先して使い切る。',
   '・常備品（調味料・米など）は常にある前提で自由に使ってよい。買い物には出さない。',
   '・苦手食材は使わないか、代替・別添えにする。',

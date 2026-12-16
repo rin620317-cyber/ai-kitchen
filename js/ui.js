@@ -1,6 +1,6 @@
 // 画面描画・シート・オーバーレイ・操作ハンドラ。
 import { ic } from './icons.js';
-import { todayLabel, clockLabel, ageLabel, birthLabel, expiryInfo, daysUntil, esc, CATEGORIES, guessCategory, estimateExpiry } from './util.js';
+import { todayLabel, clockLabel, ageLabel, birthLabel, expiryInfo, daysUntil, esc, CATEGORIES, guessCategory, estimateExpiry, pad, dateFromNow } from './util.js';
 import * as store from './store.js';
 import { buildContext, generateRecipes, extractReceiptItems, checkDishIngredients, SAMPLE_RECIPES } from './api.js';
 import { APP_VERSION } from './version.js';
@@ -88,6 +88,26 @@ function homeScreen() {
   if (h.mode === 'senior') return seniorHome();
   const cands = dinnerCandidates();
   const r = cands[0];
+  const garden = store.gardenItems(h);
+  const recent = store.recentStock(h);
+  const gardenHtml = garden.length
+    ? '<div class="card" style="margin-top:12px;background:var(--green-soft);border:none">' +
+      '<div class="row"><b style="font-size:14px;color:var(--green-deep);display:flex;align-items:center;gap:6px">' + ic('leaf') + '畑でとれたもの</b>' +
+      '<span class="sub tap" style="color:var(--green-deep);font-weight:600" onclick="APP.openStockSeg(2)">一覧 ' + '</span></div>' +
+      '<div class="pick-wrap" style="margin-top:8px">' +
+      garden.map(g => '<span class="chip c-green">' + esc(g.name) + (g.qty ? ' <span class="num" style="font-weight:500">' + esc(g.qty) + '</span>' : '') + '</span>').join('') + '</div>' +
+      '<div class="sub" style="margin-top:8px;color:var(--green-deep);line-height:1.5">採れたてを最優先で使います。子どもと「今日は畑の○○」と話せます。</div>' +
+      '<button class="btn primary" style="margin-top:10px"' + (gen.loading ? ' disabled' : '') + ' onclick="APP.generate()">' + ic('spark') + '畑のもので献立を作る</button>' +
+      '</div>'
+    : '';
+  const recentHtml = recent.length
+    ? '<div class="card" style="margin-top:12px">' +
+      '<div class="row"><b style="font-size:14px;display:flex;align-items:center;gap:6px">' + ic('cart') + '最近入った食材</b></div>' +
+      '<div class="pick-wrap" style="margin-top:8px">' +
+      recent.map(f => '<span class="chip c-line">' + esc(f.name) + '</span>').join('') + '</div>' +
+      '<button class="btn ghost" style="margin-top:10px"' + (gen.loading ? ' disabled' : '') + ' onclick="APP.generate()">' + ic('spark') + '買ったものを使って献立を更新</button>' +
+      '</div>'
+    : '';
   const others = cands.slice(1, 3);
   const othersHtml = others.length
     ? '<div class="row" style="margin:18px 2px 8px"><b style="font-size:14px">ほかの候補</b>' +
@@ -133,6 +153,7 @@ function homeScreen() {
     ring(proteinPct, '#E3A62E', 'たんぱく質', r.nutrition.protein_g + 'g') +
     ring(vegPct, '#E0812A', '野菜', r.nutrition.veg_g + 'g') +
     ring(enePct, '#D8552E', 'エネルギー', r.kcal + 'kcal') + '</div></div>' +
+    gardenHtml + recentHtml +
     othersHtml +
     (alerts.length
       ? '<div class="card danger-card" style="margin-top:12px" onclick="APP.go(\'stock\')">' + ic('alert') +
@@ -191,16 +212,17 @@ function stockScreen() {
     '<div class="seg" id="seg">' +
     '<button class="' + (segIndex === 0 ? 'on' : '') + '" onclick="APP.seg(0)">冷蔵</button>' +
     '<button class="' + (segIndex === 1 ? 'on' : '') + '" onclick="APP.seg(1)">冷凍</button>' +
-    '<button class="' + (segIndex === 2 ? 'on' : '') + '" onclick="APP.seg(2)">常備品</button></div>' +
+    '<button class="' + (segIndex === 2 ? 'on' : '') + '" onclick="APP.seg(2)">畑</button>' +
+    '<button class="' + (segIndex === 3 ? 'on' : '') + '" onclick="APP.seg(3)">常備品</button></div>' +
     '<div id="segbody" style="margin-top:8px">' + segBody() + '</div>' +
-    (segIndex === 2 ? '' :
-      '<button class="btn ghost" style="margin-top:14px" onclick="APP.openAddStock()">' + ic('plus') + '食材を追加</button>') +
-    (segIndex === 2 ? '<button class="btn ghost" style="margin-top:14px" onclick="APP.openAddPantry()">' + ic('plus') + '常備品を登録</button>' : '') +
+    (segIndex === 3
+      ? '<button class="btn ghost" style="margin-top:14px" onclick="APP.openAddPantry()">' + ic('plus') + '常備品を登録</button>'
+      : '<button class="btn ghost" style="margin-top:14px" onclick="APP.openAddStock(\'' + (segIndex === 1 ? 'freezer' : segIndex === 2 ? 'garden' : 'fridge') + '\')">' + ic('plus') + (segIndex === 2 ? '畑の収穫を追加' : '食材を追加') + '</button>') +
     '</div>';
 }
 function segBody() {
   const h = store.hh();
-  if (segIndex === 2) {
+  if (segIndex === 3) {
     return '<div class="sub" style="margin:8px 2px 8px;line-height:1.5">献立AIは常備品を「常にある前提」で使います。切れそうな物だけ買い物へ。</div>' +
       '<div class="card" style="padding:2px 14px">' + h.pantry.map(p =>
         '<div class="listrow"><span style="flex:1;font-size:14.5px">' + esc(p.name) + '</span>' +
@@ -210,17 +232,35 @@ function segBody() {
         '<button class="mini muted" onclick="APP.removePantry(\'' + p.id + '\')" aria-label="削除">' + ic('trash') + '</button></div>'
       ).join('') + '</div>';
   }
-  const list = h.fridge.filter(f => (segIndex === 0 ? f.section !== 'freezer' : f.section === 'freezer'));
+  if (segIndex === 2) {
+    const g = store.gardenItems(h);
+    if (!g.length) return '<div class="card" style="padding:22px;text-align:center;color:var(--muted);font-size:13px">畑で採れたものはまだありません。<br>「畑の収穫を追加」から登録できます。<br>献立で<b style="color:var(--green)">最優先</b>に使われます。</div>';
+    return '<div class="sub" style="margin:4px 2px 8px;line-height:1.5">自家菜園で採れたもの。献立で最優先に使い切ります。</div>' +
+      '<div class="card" style="padding:2px 14px">' + g.map(f => {
+        const flash = f._updated ? ' flash' : '';
+        const hv = f.harvest ? (new Date(f.harvest).getMonth() + 1) + '/' + new Date(f.harvest).getDate() + ' 収穫' : null;
+        const e = expiryInfo(f.expiry);
+        return '<div class="listrow' + flash + '" onclick="APP.openEditStock(\'' + f.id + '\')">' +
+          '<span style="color:var(--green);flex:0 0 auto">' + ic('leaf') + '</span>' +
+          '<div style="flex:1;min-width:0"><div style="font-size:14.5px">' + esc(f.name) +
+          '<span class="num" style="color:var(--muted);font-size:12.5px;font-weight:500"> ' + esc(f.qty) + '</span></div>' +
+          '<span class="chip c-green" style="font-size:10.5px;padding:3px 8px">' + (hv || e.text) + '</span></div>' +
+          '<button class="qbtn" onclick="event.stopPropagation();APP.useUp(\'' + f.id + '\')">' + ic('check2') + '使った</button></div>';
+      }).join('') + '</div>';
+  }
+  const list = h.fridge.filter(f => segIndex === 1 ? f.section === 'freezer' : (f.section !== 'freezer' && f.section !== 'garden'));
   if (!list.length) return '<div class="card" style="padding:22px;text-align:center;color:var(--muted);font-size:13px">まだありません。<br>「食材を追加」から登録できます。</div>';
   return '<div class="card" style="padding:2px 14px">' + list.map(f => {
     const e = expiryInfo(f.expiry);
     const flash = f._updated ? ' flash' : '';
+    const gone = f.qty === 'なし';
     return '<div class="listrow' + flash + '" onclick="APP.openEditStock(\'' + f.id + '\')">' +
-      '<div style="flex:1"><div style="font-size:14.5px">' + esc(f.name) + '</div>' +
+      '<div style="flex:1;min-width:0"><div style="font-size:14.5px">' + esc(f.name) +
+      '<span class="num" style="font-size:12.5px;font-weight:500;color:' + (gone ? 'var(--danger)' : 'var(--muted)') + '"> ' + esc(f.qty) + '</span>' +
+      (f._updated ? ' <span style="color:var(--green);font-size:10px">更新</span>' : '') + '</div>' +
       '<span class="chip ' + e.cls + '" style="font-size:10.5px;padding:3px 8px">' + e.text + '</span></div>' +
-      '<div class="num" style="font-size:13.5px;color:' + (f.qty === 'なし' ? 'var(--danger)' : 'var(--muted)') + '">' +
-      esc(f.qty) + (f._updated ? ' <span style="color:var(--green);font-size:10px">更新</span>' : '') + '</div>' +
-      '<span style="color:var(--faint)">' + ic('right') + '</span></div>';
+      '<button class="qbtn" onclick="event.stopPropagation();APP.lowStock(\'' + f.id + '\')">少</button>' +
+      '<button class="qbtn danger" onclick="event.stopPropagation();APP.useUp(\'' + f.id + '\')">' + ic('cart') + '切れた</button></div>';
   }).join('') + '</div>';
 }
 
@@ -575,17 +615,18 @@ function makeBody() {
     '<button class="btn ghost" style="margin-top:10px" onclick="APP.closeSheet()">やめる</button>';
 }
 
-function addStockSheet() {
-  const initExp = estimateExpiry('veg', false, 'fridge');
-  return '<div style="padding:0 2px"><b style="font-size:18px">食材を追加</b>' +
-    '<div class="sub" style="margin:4px 0 14px">冷蔵・冷凍・常備品に追加できます。</div></div>' +
-    '<label class="fl">名前</label><input id="as-name" class="inp" placeholder="例：キャベツ／オリーブオイル" oninput="APP.stockGuess(this)" />' +
-    '<label class="fl">量（任意）</label><input id="as-qty" class="inp" placeholder="例：1個" />' +
+function addStockSheet(preSec) {
+  const sec = (preSec === 'freezer' || preSec === 'garden' || preSec === 'pantry') ? preSec : 'fridge';
+  const initExp = estimateExpiry('veg', false, sec === 'garden' ? 'fridge' : sec);
+  const perish = sec === 'fridge' || sec === 'freezer';
+  const secBtn = (v, label) => '<button class="' + (sec === v ? 'on' : '') + '" data-v="' + v + '" onclick="APP.pickSec(this)">' + label + '</button>';
+  return '<div style="padding:0 2px"><b style="font-size:18px">' + (sec === 'garden' ? '畑の収穫を追加' : '食材を追加') + '</b>' +
+    '<div class="sub" style="margin:4px 0 14px">冷蔵・冷凍・畑・常備品に追加できます。</div></div>' +
+    '<label class="fl">名前</label><input id="as-name" class="inp" placeholder="例：キャベツ／ミニトマト" oninput="APP.stockGuess(this)" />' +
+    '<label class="fl">量（任意）</label><input id="as-qty" class="inp" placeholder="例：1個／3本" />' +
     '<label class="fl">場所</label><div class="seg" id="as-sec">' +
-    '<button class="on" data-v="fridge" onclick="APP.pickSec(this)">冷蔵</button>' +
-    '<button data-v="freezer" onclick="APP.pickSec(this)">冷凍</button>' +
-    '<button data-v="pantry" onclick="APP.pickSec(this)">常備品</button></div>' +
-    '<div id="as-perishable">' +
+    secBtn('fridge', '冷蔵') + secBtn('freezer', '冷凍') + secBtn('garden', '畑') + secBtn('pantry', '常備品') + '</div>' +
+    '<div id="as-perishable"' + (perish ? '' : ' style="display:none"') + '>' +
     '<label class="fl">種類</label><select id="as-cat" class="inp" onchange="APP.stockRecalc()">' +
     CATEGORIES.map(c => '<option value="' + c.v + '"' + (c.v === 'veg' ? ' selected' : '') + '>' + c.label + '</option>').join('') +
     '</select>' +
@@ -593,7 +634,11 @@ function addStockSheet() {
     '<label class="fl">賞味期限（自動見積り・手で直せます）</label><input id="as-exp" class="inp" type="date" value="' + initExp + '" />' +
     '<div class="sub" style="margin:6px 2px 0;font-size:11.5px;line-height:1.5">キャベツなど期限表示のない食材は、種類と「おつとめ品かどうか」から目安を自動計算します。</div>' +
     '</div>' +
-    '<div id="as-pantry-note" class="sub" style="display:none;margin:10px 2px 0;font-size:11.5px;line-height:1.5">常備品は「いつも家にあるもの」（調味料・油・米など）。期限管理はせず、切れそうな時だけ通知します。</div>' +
+    '<div id="as-garden"' + (sec === 'garden' ? '' : ' style="display:none"') + '>' +
+    '<label class="fl">収穫日</label><input id="as-harvest" class="inp" type="date" value="' + dateFromNow(0) + '" />' +
+    '<div class="sub" style="margin:6px 2px 0;font-size:11.5px;line-height:1.5">自家菜園で採れた野菜です。献立で<b style="color:var(--green)">最優先</b>に使われ、子どもの食育にも役立ちます。</div>' +
+    '</div>' +
+    '<div id="as-pantry-note" class="sub" style="' + (sec === 'pantry' ? '' : 'display:none;') + 'margin:10px 2px 0;font-size:11.5px;line-height:1.5">常備品は「いつも家にあるもの」（調味料・油・米など）。期限管理はせず、切れそうな時だけ通知します。</div>' +
     '<button class="btn primary" style="margin-top:16px" onclick="APP.saveAddStock()">' + ic('plus') + '追加する</button>' +
     '<button class="btn ghost" style="margin-top:10px" onclick="APP.closeSheet()">やめる</button>';
 }
@@ -963,14 +1008,27 @@ const APP = {
   },
 
   // 在庫編集
-  openAddStock() { openSheet(addStockSheet()); },
+  openAddStock(section) { openSheet(addStockSheet(section)); },
+  openStockSeg(i) { segIndex = i; curTab = 'stock'; render(); },
+  useUp(id) {
+    const toShop = store.useUpStock(id);
+    q('segbody').innerHTML = segBody();
+    if (toShop) {
+      const h = store.hh();
+      setTimeout(() => { h.fridge.forEach(f => delete f._updated); }, 1400);
+      toast('「なし」にして買い物リストへ追加しました');
+    } else { toast('畑の在庫から外しました'); }
+  },
+  lowStock(id) { store.lowStock(id); q('segbody').innerHTML = segBody(); toast('買い物リストに追加しました'); },
   pickSec(btn) {
     document.querySelectorAll('#as-sec button').forEach(b => b.classList.remove('on'));
     btn.classList.add('on');
-    const pantry = btn.dataset.v === 'pantry';
-    const per = q('as-perishable'); if (per) per.style.display = pantry ? 'none' : '';
-    const note = q('as-pantry-note'); if (note) note.style.display = pantry ? '' : 'none';
-    if (!pantry) APP.stockRecalc();
+    const v = btn.dataset.v;
+    const perish = v === 'fridge' || v === 'freezer';
+    const per = q('as-perishable'); if (per) per.style.display = perish ? '' : 'none';
+    const gd = q('as-garden'); if (gd) gd.style.display = v === 'garden' ? '' : 'none';
+    const note = q('as-pantry-note'); if (note) note.style.display = v === 'pantry' ? '' : 'none';
+    if (perish) APP.stockRecalc();
   },
   pickDeal(btn) { document.querySelectorAll('#as-deal button').forEach(b => b.classList.remove('on')); btn.classList.add('on'); APP.stockRecalc(); },
   stockGuess(inp) { const c = guessCategory(inp.value); const sel = q('as-cat'); if (sel) sel.value = c; APP.stockRecalc(); },
@@ -986,9 +1044,17 @@ const APP = {
     const name = q('as-name').value.trim(); if (!name) { toast('名前を入れてください'); return; }
     const secBtn = sheetEl.querySelector('#as-sec .on');
     const sec = secBtn ? secBtn.dataset.v : 'fridge';
-    if (sec === 'pantry') { store.addPantry(name); closeSheet(); segIndex = 2; render(); toast('常備品に登録しました'); return; }
+    if (sec === 'pantry') { store.addPantry(name); closeSheet(); segIndex = 3; render(); toast('常備品に登録しました'); return; }
+    if (sec === 'garden') {
+      const harvest = (q('as-harvest') || {}).value || null;
+      const base = harvest ? new Date(harvest) : new Date();
+      const exp = new Date(base.getTime() + 6 * 86400000);
+      const expStr = exp.getFullYear() + '-' + pad(exp.getMonth() + 1) + '-' + pad(exp.getDate());
+      store.addStock(name, q('as-qty').value, expStr, 'garden', harvest);
+      closeSheet(); segIndex = 2; render(); toast('畑の収穫を追加しました（献立で最優先に使います）'); return;
+    }
     store.addStock(name, q('as-qty').value, q('as-exp').value || null, sec);
-    closeSheet(); render(); toast('追加しました');
+    closeSheet(); segIndex = (sec === 'freezer' ? 1 : 0); render(); toast('追加しました');
   },
   openEditStock(id) { const f = store.hh().fridge.find(x => x.id === id); if (f) openSheet(editStockSheet(f)); },
   saveEditStock(id) {
