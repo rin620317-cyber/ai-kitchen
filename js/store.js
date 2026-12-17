@@ -235,6 +235,28 @@ export function removeStock(id) {
 // 畑（自家菜園）で採れたもの。献立では最優先で使う。
 export function gardenItems(h) { h = h || hh(); return (h.fridge || []).filter(f => f.section === 'garden'); }
 
+// 在庫検索：名前で冷蔵・冷凍・畑・常備品すべてを横断して探す。
+export function searchInventory(query) {
+  const h = hh();
+  const n = (query || '').trim().toLowerCase();
+  if (!n) return { fridge: [], pantry: [] };
+  const hit = s => String(s || '').toLowerCase().indexOf(n) >= 0;
+  return {
+    fridge: (h.fridge || []).filter(f => hit(f.name)),
+    pantry: (h.pantry || []).filter(p => hit(p.name))
+  };
+}
+
+// 音声操作用：名前から冷蔵庫の在庫を1件さがす（「なし」は除く）。完全一致→部分一致の順。
+export function findFridgeByName(name) {
+  const h = hh();
+  const n = (name || '').trim();
+  if (!n) return null;
+  const list = (h.fridge || []).filter(f => f.qty !== 'なし');
+  return list.find(f => f.name === n) ||
+    list.find(f => f.name.indexOf(n) >= 0 || n.indexOf(f.name) >= 0) || null;
+}
+
 // 最近（既定36時間以内に）入った食材。「買った物から献立」用。畑は別扱い。
 export function recentStock(h, hours) {
   h = h || hh();

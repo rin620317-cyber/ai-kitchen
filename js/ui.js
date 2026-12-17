@@ -8,6 +8,9 @@ import * as sync from './sync.js';
 
 let curTab = 'home';
 let segIndex = 0;
+let stockQuery = '';   // 在庫検索の入力（空なら通常のタブ表示）
+let voiceBusy = false; // 音声認識の実行中フラグ
+let voiceData = null;  // 音声確認シートの状態 {heard, action, item, qty}
 let curRecipes = [];   // 献立タブに表示中のレシピ群
 let curRecipe = null;  // レシピ詳細で開いている1件
 let makeCtx = null;    // 「作った」更新シートの状態
@@ -202,11 +205,22 @@ function seniorHome() {
 
 // ---------- 在庫・常備品 ----------
 function stockScreen() {
+  const q0 = esc(stockQuery);
   return '<div class="fade">' +
     '<div class="row" style="padding:10px 2px 6px"><h2 class="kv">在庫・常備品</h2>' +
-    '<button class="round-btn" onclick="APP.toast(\'音声入力は今後対応予定です\')" aria-label="音声で追加">' + ic('mic') + '</button></div>' +
+    '<button class="round-btn" onclick="APP.voiceStart()" aria-label="音声で操作">' + ic('mic') + '</button></div>' +
     '<div class="sub" style="margin-bottom:12px">冷蔵庫の中身はあなたが入力。常備品は切れそうな時だけ通知。</div>' +
-    '<input type="file" id="rcpt-file" accept="image/*" capture="environment" style="display:none" onchange="APP.receiptFile(this)" />' +
+    '<div class="searchbar">' + ic('search', 'si') +
+    '<input id="stock-q" class="sinp" placeholder="在庫を検索（例：牛乳・トマト）" value="' + q0 + '" oninput="APP.stockSearch(this.value)" />' +
+    '<button class="sclear" id="stock-clear" onclick="APP.clearSearch()" aria-label="検索をクリア" style="' + (stockQuery ? '' : 'display:none') + '">' + ic('x') + '</button>' +
+    '</div>' +
+    '<div id="stock-main">' + stockMain() + '</div>' +
+    '</div>';
+}
+// 在庫画面の本体。検索中は検索結果、通常は冷蔵/冷凍/畑/常備品のタブ表示。
+function stockMain() {
+  if (stockQuery.trim()) return searchResultsBody();
+  return '<input type="file" id="rcpt-file" accept="image/*" capture="environment" style="display:none" onchange="APP.receiptFile(this)" />' +
     '<button class="btn primary" style="margin-bottom:14px"' + (rcptLoading ? ' disabled' : '') + ' onclick="APP.openReceipt()">' +
     (rcptLoading ? spinner() + ' レシートを読み取り中…' : ic('camera') + ' レシート撮影で在庫に追加') + '</button>' +
     '<div class="seg" id="seg">' +
@@ -218,7 +232,47 @@ function stockScreen() {
     (segIndex === 3
       ? '<button class="btn ghost" style="margin-top:14px" onclick="APP.openAddPantry()">' + ic('plus') + '常備品を登録</button>'
       : '<button class="btn ghost" style="margin-top:14px" onclick="APP.openAddStock(\'' + (segIndex === 1 ? 'freezer' : segIndex === 2 ? 'garden' : 'fridge') + '\')">' + ic('plus') + (segIndex === 2 ? '畑の収穫を追加' : '食材を追加') + '</button>') +
-    '</div>';
+    '';
+}
+const SEC_LABEL = { fridge: '冷蔵', freezer: '冷凍', garden: '畑' };
+// 検索結果：冷蔵・冷凍・畑・常備品を横断して、場所バッジ付きで一覧表示。
+function searchResultsBody() {
+  const res = store.searchInventory(stockQuery);
+  const total = res.fridge.length + res.pantry.length;
+  if (!total) {
+    return '<div class="card" style="padding:22px;text-align:center;color:var(--muted);font-size:13px">「' + esc(stockQuery.trim()) + '」は在庫に見つかりませんでした。<br>買い物リストや「食材を追加」からどうぞ。</div>';
+  }
+  let html = '<div class="sub" style="margin:2px 2px 8px">「' + esc(stockQuery.trim()) + '」の検索結果 ' + total + '件</div><div class="card" style="padding:2px 14px">';
+  html += res.fridge.map(f => {
+    const loc = SEC_LABEL[f.section] || '冷蔵';
+    const locCls = f.section === 'garden' ? 'c-green' : 'c-line';
+    const gone = f.qty === 'なし';
+    if (f.section === 'garden') {
+      return '<div class="listrow" onclick="APP.openEditStock(\'' + f.id + '\')">' +
+        '<span class="chip ' + locCls + ' loc">' + ic('leaf') + loc + '</span>' +
+        '<div style="flex:1;min-width:0"><div style="font-size:14.5px">' + esc(f.name) +
+        '<span class="num" style="color:var(--muted);font-size:12.5px;font-weight:500"> ' + esc(f.qty) + '</span></div></div>' +
+        '<button class="qbtn" onclick="event.stopPropagation();APP.useUp(\'' + f.id + '\')">' + ic('check2') + '使った</button></div>';
+    }
+    const e = expiryInfo(f.expiry);
+    return '<div class="listrow" onclick="APP.openEditStock(\'' + f.id + '\')">' +
+      '<span class="chip ' + locCls + ' loc">' + loc + '</span>' +
+      '<div style="flex:1;min-width:0"><div style="font-size:14.5px">' + esc(f.name) +
+      '<span class="num" style="font-size:12.5px;font-weight:500;color:' + (gone ? 'var(--danger)' : 'var(--muted)') + '"> ' + esc(f.qty) + '</span></div>' +
+      '<span class="chip ' + e.cls + '" style="font-size:10px;padding:2px 7px">' + e.text + '</span></div>' +
+      '<button class="qbtn" onclick="event.stopPropagation();APP.lowStock(\'' + f.id + '\')">少</button>' +
+      '<button class="qbtn danger" onclick="event.stopPropagation();APP.useUp(\'' + f.id + '\')">' + ic('cart') + '切れた</button></div>';
+  }).join('');
+  html += res.pantry.map(p =>
+    '<div class="listrow"><span class="chip c-line loc">常備品</span>' +
+    '<span style="flex:1;font-size:14.5px">' + esc(p.name) + '</span>' +
+    (p.ok
+      ? '<button class="mini" onclick="APP.togglePantry(\'' + p.id + '\')"><span class="chip c-green">' + ic('check') + 'あり</span></button>'
+      : '<button class="mini" onclick="APP.togglePantry(\'' + p.id + '\')"><span class="chip c-danger">残りわずか</span></button>') +
+    '</div>'
+  ).join('');
+  html += '</div>';
+  return html;
 }
 function segBody() {
   const h = store.hh();
@@ -852,6 +906,74 @@ function applyBg() {
   }
 }
 
+// 在庫画面の本体だけ描き直す（検索入力の文字とフォーカスは保ったまま）。
+function refreshStockMain() { const el = q('stock-main'); if (el) el.innerHTML = stockMain(); }
+function toggleClear() { const b = q('stock-clear'); if (b) b.style.display = stockQuery ? '' : 'none'; }
+
+// ---------- 音声操作 ----------
+function voiceSupported() { return ('webkitSpeechRecognition' in window) || ('SpeechRecognition' in window); }
+
+// 聞き取った文を「やること＋対象＋量」に解釈する。確認シートで直せるので、ここは当たりをつける程度。
+function parseVoice(raw) {
+  const t = String(raw || '').trim();
+  let action = 'search', item = t, qty = '';
+  const m = t.match(/(\d+|[一二三四五六七八九十百]+)\s*(個|本|枚|パック|袋|玉|切れ|房|株|束|杯|缶|箱|丁|kg|g|グラム|ml|L|リットル)/);
+  if (m) qty = m[0];
+  if (/(探して|探す|さがし|検索|どこ|ある[\?？]|ありますか|残って)/.test(t)) {
+    action = 'search';
+    item = t.replace(/(を|は|が|の|って)?(探して|探す|さがして|さがす|検索して|検索|どこ|ある[\?？]?|ありますか|残ってる?[\?？]?|残って(い)?ますか)/g, '');
+  } else if (/(切れた|きれた|無くなった|なくなった|使い切った|使いきった|きった|ゼロ|空になった)/.test(t)) {
+    action = 'gone';
+    item = t.replace(/(が|は|を|もう)?(切れた|きれた|無くなった|なくなった|使い切った|使いきった|きった|ゼロ|空になった|空).*$/, '');
+  } else if (/(買ってきた|買ってき|補充|入れた|しまった|増やして|在庫に)/.test(t)) {
+    action = 'stock';
+    item = t.replace(/(を|が|は)?(買ってきた|買ってき(て)?|補充(して)?|入れた|入れて|しまった|増やして|在庫に(追加|入れて)?|追加して|追加|登録(して)?).*$/, '');
+  } else if (/(買って|買っといて|買わな|リスト|買い物|足して|欲しい|必要|追加)/.test(t)) {
+    action = 'shop';
+    item = t.replace(/(を|が|は)?(買ってきて|買って|買っといて|買わな(きゃ|いと)|リストに?(追加|入れて)?|買い物に?(追加|入れて)?|足して|欲しい|必要|追加して|追加).*$/, '');
+  }
+  item = item.replace(/^(冷蔵庫の|冷凍庫の|在庫の|畑の|常備品の)/, '');
+  if (action === 'stock' && qty) item = item.split(qty).join('');
+  item = item.replace(/[。、！!？\?\.\s]+$/g, '').replace(/[をがはの]+$/, '').replace(/^[をがはの]+/, '').trim();
+  if (!item) item = t;
+  return { heard: t, action: action, item: item, qty: qty };
+}
+
+const VOICE_ACTS = [['search', '探す'], ['gone', '切れた'], ['shop', '買い物に追加'], ['stock', '在庫に追加']];
+
+function voiceListenSheet() {
+  return '<div style="padding:0 2px"><b style="font-size:18px">' + ic('mic') + ' きいています…</b>' +
+    '<div class="sub" style="margin:4px 0 14px">マイクに向かって、ふつうに話してください。</div></div>' +
+    '<div class="card soft" style="min-height:58px;display:flex;align-items:center;justify-content:center;text-align:center">' +
+    '<span id="voice-heard" class="num" style="font-size:16px;color:var(--muted)">（例）牛乳が切れた／トマトを探して</span></div>' +
+    '<div class="sub" style="text-align:center;margin-top:10px;font-size:11.5px">話し終わると自動でとまります</div>' +
+    '<button class="btn ghost" style="margin-top:14px" onclick="APP.voiceCancel()">やめる</button>';
+}
+
+function voiceConfirmSheet() {
+  const d = voiceData || { heard: '', action: 'search', item: '', qty: '' };
+  const segBtns = VOICE_ACTS.map(a => '<button class="' + (a[0] === d.action ? 'on' : '') + '" data-v="' + a[0] + '" onclick="APP.voicePickAct(this)">' + a[1] + '</button>').join('');
+  return '<div style="padding:0 2px"><b style="font-size:18px">こう聞こえました</b>' +
+    '<div class="sub" style="margin:4px 0 12px">ちがっていたら、下で直してから実行できます。</div></div>' +
+    '<div class="card soft" style="text-align:center;font-size:15px;padding:13px">「' + esc(d.heard || '（聞き取れませんでした）') + '」</div>' +
+    '<label class="fl">やること</label><div class="seg" id="v-act">' + segBtns + '</div>' +
+    '<label class="fl">対象</label><input id="v-item" class="inp" value="' + esc(d.item) + '" placeholder="例：牛乳" />' +
+    '<div id="v-qty-wrap"' + (d.action === 'stock' ? '' : ' style="display:none"') + '>' +
+    '<label class="fl">量（任意）</label><input id="v-qty" class="inp" value="' + esc(d.qty || '') + '" placeholder="例：2本" /></div>' +
+    '<button class="btn primary" style="margin-top:16px" onclick="APP.voiceApply()">' + ic('check') + 'これで実行</button>' +
+    '<button class="btn ghost" style="margin-top:10px" onclick="APP.voiceStart()">' + ic('mic') + '言い直す</button>' +
+    '<button class="btn ghost" style="margin-top:8px" onclick="APP.closeSheet()">やめる</button>';
+}
+
+let recog = null;
+function voiceEnd(text) {
+  voiceBusy = false;
+  const t = String(text || '').trim();
+  if (!t) { closeSheet(); toast('うまく聞き取れませんでした。もう一度どうぞ'); return; }
+  voiceData = parseVoice(t);
+  openSheet(voiceConfirmSheet());
+}
+
 function render() {
   const app = q('app');
   app.classList.toggle('senior', store.hh().mode === 'senior');
@@ -900,7 +1022,7 @@ function onSyncStatus() { refreshSyncUI(); }
 // ---------- ハンドラ ----------
 const APP = {
   go(tab) { curTab = tab; render(); },
-  seg(i) { segIndex = i; q('segbody').innerHTML = segBody(); document.querySelectorAll('#seg button').forEach((b, bi) => b.classList.toggle('on', bi === i)); },
+  seg(i) { segIndex = i; refreshStockMain(); },
 
   openHousehold() { openSheet(householdSheet()); },
   switchHH(id) { store.switchHousehold(id); curRecipes = []; gen.error = ''; curTab = 'home'; closeSheet(); render(); },
@@ -1012,14 +1134,83 @@ const APP = {
   openStockSeg(i) { segIndex = i; curTab = 'stock'; render(); },
   useUp(id) {
     const toShop = store.useUpStock(id);
-    q('segbody').innerHTML = segBody();
+    refreshStockMain();
     if (toShop) {
       const h = store.hh();
       setTimeout(() => { h.fridge.forEach(f => delete f._updated); }, 1400);
       toast('「なし」にして買い物リストへ追加しました');
     } else { toast('畑の在庫から外しました'); }
   },
-  lowStock(id) { store.lowStock(id); q('segbody').innerHTML = segBody(); toast('買い物リストに追加しました'); },
+  lowStock(id) { store.lowStock(id); refreshStockMain(); toast('買い物リストに追加しました'); },
+
+  // 在庫検索
+  stockSearch(v) { stockQuery = v || ''; refreshStockMain(); toggleClear(); },
+  clearSearch() { stockQuery = ''; const el = q('stock-q'); if (el) { el.value = ''; el.focus(); } refreshStockMain(); toggleClear(); },
+
+  // 音声操作
+  voiceStart() {
+    if (!voiceSupported()) { toast('この端末は音声入力に未対応です（Chromeをお試しください）'); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    try { if (recog) { recog.onend = null; recog.abort(); } } catch (e) { /* 既存の認識を止める */ }
+    voiceBusy = true;
+    openSheet(voiceListenSheet());
+    recog = new SR();
+    recog.lang = 'ja-JP'; recog.interimResults = true; recog.maxAlternatives = 1; recog.continuous = false;
+    let finalText = '';
+    recog.onresult = (e) => {
+      let interim = '';
+      for (let i = 0; i < e.results.length; i++) {
+        const seg = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalText += seg; else interim += seg;
+      }
+      const el = q('voice-heard');
+      if (el) { el.textContent = (finalText + interim) || '…'; el.style.color = 'var(--ink)'; }
+    };
+    recog.onerror = (e) => {
+      voiceBusy = false;
+      const msg = e && e.error === 'not-allowed' ? 'マイクの使用が許可されていません（ブラウザの設定をご確認ください）'
+        : e && e.error === 'no-speech' ? '声が聞き取れませんでした。もう一度どうぞ'
+          : '音声の認識に失敗しました';
+      closeSheet(); toast(msg);
+    };
+    recog.onend = () => { if (voiceBusy) voiceEnd(finalText || (q('voice-heard') ? q('voice-heard').textContent : '')); };
+    try { recog.start(); } catch (e) { voiceBusy = false; closeSheet(); toast('マイクを開始できませんでした'); }
+  },
+  voiceCancel() { voiceBusy = false; try { if (recog) { recog.onend = null; recog.abort(); } } catch (e) { /* 中断 */ } closeSheet(); },
+  voicePickAct(btn) {
+    document.querySelectorAll('#v-act button').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    const wrap = q('v-qty-wrap'); if (wrap) wrap.style.display = btn.dataset.v === 'stock' ? '' : 'none';
+  },
+  voiceApply() {
+    const actBtn = sheetEl.querySelector('#v-act .on');
+    const act = actBtn ? actBtn.dataset.v : 'search';
+    const item = (q('v-item').value || '').trim();
+    if (!item) { toast('対象を入れてください'); return; }
+    if (act === 'search') {
+      stockQuery = item; closeSheet(); curTab = 'stock'; render();
+      const el = q('stock-q'); if (el) el.blur();
+      return;
+    }
+    if (act === 'gone') {
+      const f = store.findFridgeByName(item);
+      closeSheet(); curTab = 'stock'; segIndex = 0; stockQuery = ''; render();
+      if (f) { store.useUpStock(f.id); toast('「' + f.name + '」を「なし」にして買い物へ追加しました'); }
+      else { store.addShopping(item, 'スーパー'); toast('在庫になかったので「' + item + '」を買い物に追加しました'); }
+      return;
+    }
+    if (act === 'shop') {
+      store.addShopping(item, 'スーパー'); closeSheet(); curTab = 'shop'; render();
+      toast('「' + item + '」を買い物リストに追加しました');
+      return;
+    }
+    // stock（在庫に追加）
+    const qty = (q('v-qty') ? q('v-qty').value : '').trim();
+    const cat = guessCategory(item);
+    store.addStock(item, qty, estimateExpiry(cat, false, 'fridge'), 'fridge');
+    closeSheet(); curTab = 'stock'; segIndex = 0; stockQuery = ''; render();
+    toast('「' + item + '」を在庫（冷蔵）に追加しました');
+  },
   pickSec(btn) {
     document.querySelectorAll('#as-sec button').forEach(b => b.classList.remove('on'));
     btn.classList.add('on');
@@ -1103,8 +1294,8 @@ const APP = {
   // 常備品
   openAddPantry() { openSheet(addPantrySheet()); },
   saveAddPantry() { const n = q('ap-name').value.trim(); if (!n) { toast('名前を入れてください'); return; } store.addPantry(n); closeSheet(); render(); toast('登録しました'); },
-  togglePantry(id) { store.togglePantry(id); q('segbody').innerHTML = segBody(); },
-  removePantry(id) { store.removePantry(id); q('segbody').innerHTML = segBody(); },
+  togglePantry(id) { store.togglePantry(id); refreshStockMain(); },
+  removePantry(id) { store.removePantry(id); refreshStockMain(); },
 
   // 買い物
   openAddShop() { openSheet(addShopSheet()); },

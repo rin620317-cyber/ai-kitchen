@@ -167,6 +167,17 @@ h2.kv{font-size:21px;font-weight:700;letter-spacing:.01em}
 .inp{width:100%;font-family:inherit;font-size:15px;padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);color:var(--ink);outline:none}
 .inp:focus{border-color:var(--green);background:#fff}
 
+/* 在庫検索バー */
+.searchbar{position:relative;display:flex;align-items:center;margin-bottom:12px}
+.searchbar .si{position:absolute;left:13px;width:18px;height:18px;color:var(--muted);pointer-events:none}
+.sinp{width:100%;font-family:inherit;font-size:15px;padding:12px 40px 12px 40px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);color:var(--ink);outline:none}
+.sinp:focus{border-color:var(--green);background:#fff}
+.sclear{position:absolute;right:7px;width:30px;height:30px;border:none;background:none;color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.sclear svg{width:17px;height:17px}
+/* 場所バッジ（検索結果） */
+.chip.loc{flex:0 0 auto;font-size:10.5px;padding:3px 8px;display:inline-flex;align-items:center;gap:3px;min-width:42px;justify-content:center}
+.chip.loc svg{width:12px;height:12px}
+
 /* overlay screens */
 .overlay{position:absolute;inset:0;background:var(--surface);z-index:8;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .38s cubic-bezier(.2,.8,.2,1)}
 .overlay.in{transform:none}
